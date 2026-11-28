@@ -32,7 +32,7 @@ img { max-width: 100%; display: block; }
 /* buttons */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 10px 20px; border-radius: 13px; font: 700 15.5px var(--ui); text-decoration: none; color: var(--fg); background: var(--panel-2); border: 1px solid var(--line-2); white-space: nowrap; }
 .btn:hover { background: #192033; }
-.btn.primary { color: #10131c; background: var(--grad); border-color: transparent; box-shadow: 0 10px 30px rgba(124, 139, 255, .35); }
+.btn.primary { color: #10131c; background: var(--grad) border-box no-repeat; border-color: transparent; box-shadow: 0 10px 30px rgba(124, 139, 255, .35); }
 .btn.primary:hover { filter: brightness(1.06); }
 .btn.sm { min-height: 38px; padding: 7px 14px; font-size: 14px; border-radius: 11px; }
 .btn.big { min-height: 54px; padding: 12px 26px; font-size: 17px; border-radius: 15px; }

@@ -492,6 +492,8 @@ input[type="range"] { width: 100%; accent-color: var(--acc); }
 .ambient i { display: none; }
 .shell { position: relative; z-index: 1; }
 .btn.primary, .brand .logo { background: var(--grad); background-size: 220% 220%; animation: flow 8s ease-in-out infinite; }
+/* gradients fill from the outer edge: sized to the padding box, they repeat under the 1px transparent border and leave a seam of the far colour down the left and right sides */
+.btn.primary, .brand .logo, .switch input:checked, .inc input:checked, .chip[aria-pressed="true"], .chip.acc, .side-add .ic, .play.on { background-origin: border-box; background-repeat: no-repeat; }
 .side-add .ic, .switch input:checked, .inc input:checked, .play.on, .chip.acc { background: var(--grad); }
 .btn.primary { box-shadow: 0 8px 26px color-mix(in srgb, var(--acc-fill-2) 42%, transparent), 0 0 18px color-mix(in srgb, var(--acc-fill-3) 22%, transparent), inset 0 1px 0 rgba(255, 255, 255, .4); }
 .btn.primary:hover { filter: none; box-shadow: 0 10px 30px color-mix(in srgb, var(--acc-fill-3) 40%, transparent), inset 0 1px 0 rgba(255, 255, 255, .45); }
@@ -1169,7 +1171,7 @@ a.btn { text-decoration: none; color: inherit; }
 </svg></template>
 
 
-<script src="engine.js"></script>
+<script src="engine.js?v=20261128"></script>
 <script>
 (() => {
 'use strict';
@@ -1591,7 +1593,11 @@ const IDB = (() => {
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
   }));
   const run = async (st, mode, fn) => { const d = await open(); return new Promise((res, rej) => { const t = d.transaction(st, mode), q = fn(t.objectStore(st)); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); }); };
-  return { all: st => run(st, 'readonly', o => o.getAll()), put: (st, v) => run(st, 'readwrite', o => o.put(v)), del: (st, k) => run(st, 'readwrite', o => o.delete(k)), clear: st => run(st, 'readwrite', o => o.clear()) };
+  // Files are stored as plain bytes, not Blobs: Safari can refuse Blobs in IndexedDB (private browsing, some iPad versions)
+  const BLOBS = ['blob', 'thumb'];
+  const pack = async v => { const o = { ...v }; for (const k of BLOBS) if (o[k] instanceof Blob) o[k] = { __bytes: await o[k].arrayBuffer(), type: o[k].type }; return o; };
+  const unpack = v => { for (const k of BLOBS) if (v && v[k] && v[k].__bytes) v[k] = new Blob([v[k].__bytes], { type: v[k].type }); return v; };
+  return { all: async st => ((await run(st, 'readonly', o => o.getAll())) || []).map(unpack), put: async (st, v) => { const p = await pack(v); return run(st, 'readwrite', o => o.put(p)); }, del: (st, k) => run(st, 'readwrite', o => o.delete(k)), clear: st => run(st, 'readwrite', o => o.clear()) };
 })();
 const urls = new Map();
 const blobUrl = (key, blob) => { if (!blob) return null; if (!urls.has(key)) urls.set(key, URL.createObjectURL(blob)); return urls.get(key); };
@@ -2179,7 +2185,7 @@ async function importFiles(files, meta = new Map()) {
       }
       added[kind]++; r.end(true, 'Added');
       S.added = (await IDB.all('clips')).map(a => ({ ...a, url: blobUrl('c' + a.docId, a.blob), thumbUrl: blobUrl('t' + a.docId, a.thumb) }));
-    } catch (e) { console.error(e); r.end(false, e && e.name === 'QuotaExceededError' ? 'Not enough space on this device' : `Couldn't add: ${e.message || e}`); }
+    } catch (e) { console.error(e); r.end(false, e && e.name === 'QuotaExceededError' ? 'Not enough space on this device' : `Couldn't add: ${(e && e.message) || e || 'the browser refused to save it'}`); }
   }
   await loadDeviceLibrary();
   const parts = [added.clip && `${added.clip} clip${added.clip > 1 ? 's' : ''}`, added.still && `${added.still} photo${added.still > 1 ? 's' : ''}`, added.track && `${added.track} song${added.track > 1 ? 's' : ''}`].filter(Boolean);
@@ -2206,7 +2212,7 @@ async function transcodeClip(file, onP) {
   const dur = Math.min(8, mv.duration), n = Math.floor(dur * 30);
   const Mx = window.Mp4Muxer, target = new Mx.ArrayBufferTarget();
   const mux = new Mx.Muxer({ target, video: { codec: 'avc', width: 1080, height: 1920, frameRate: 30 }, fastStart: 'in-memory', firstTimestampBehavior: 'offset' });
-  let err = null; const enc = new VideoEncoder({ output: (c, m) => mux.addVideoChunk(c, m), error: e => { err = e; } });
+  let err = null; const enc = new VideoEncoder({ output: E.videoSink(mux, 30), error: e => { err = e; } });
   enc.configure({ codec: 'avc1.640028', width: 1080, height: 1920, bitrate: 6_000_000, framerate: 30 });
   const cv = new OffscreenCanvas(1080, 1920), ctx = cv.getContext('2d'), k = Math.max(1080 / mv.W, 1920 / mv.H);
   let thumb = null;

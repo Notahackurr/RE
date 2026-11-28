@@ -610,7 +610,7 @@ async function loadEmbedder() {
   if (_embedder) return _embedder;
   const T = await import(LIBS.tjs);
   T.env.allowLocalModels = false; T.env.allowRemoteModels = true; T.env.useBrowserCache = true;
-  T.env.backends.onnx.wasm.numThreads = 1; T.env.backends.onnx.wasm.proxy = false;
+  T.env.backends.onnx.wasm.numThreads = 1; T.env.backends.onnx.wasm.proxy = true;
   _embedder = await T.pipeline('feature-extraction', 'Xenova/all-MiniLM-L6-v2', { dtype: 'q8', device: 'wasm' });
   return _embedder;
 }
@@ -1329,7 +1329,7 @@ async function loadWhisper(onProgress, which = 'small') {
   if (_whisperBy[which]) return _whisperBy[which];
   const M = MODELS[which] || MODELS.base, T = await import(LIBS.tjs);
   T.env.allowLocalModels = false; T.env.allowRemoteModels = true; T.env.useBrowserCache = true;
-  T.env.backends.onnx.wasm.numThreads = 1; T.env.backends.onnx.wasm.proxy = false;
+  T.env.backends.onnx.wasm.numThreads = 1; T.env.backends.onnx.wasm.proxy = true;
   const files = {};
   _whisperBy[which] = await T.pipeline('automatic-speech-recognition', M.id, {
     dtype: { encoder_model: 'q8', decoder_model_merged: 'q8' }, device: 'wasm',
@@ -1465,7 +1465,7 @@ async function loadYunet() {
   if (_yunet) return _yunet;
   await loadScript(LIBS.ort);
   const ort = root.ort;
-  ort.env.wasm.numThreads = 1; ort.env.wasm.proxy = false; ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.30.0/dist/';
+  ort.env.wasm.numThreads = 1; ort.env.wasm.proxy = true; ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.30.0/dist/';
   const model = new Uint8Array(await (await fetch(BASE() + 'models/yunet.onnx')).arrayBuffer());
   _yunet = { ort, sess: await ort.InferenceSession.create(model, { executionProviders: ['wasm'] }) };
   return _yunet;
@@ -1510,7 +1510,7 @@ async function faceTrack(movie, tmap, broll, cfg, onProgress, signal, cache = ne
       ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 640, 640); drawRotated(ctx, frame, movie, k);
       const px = ctx.getImageData(0, 0, 640, 640).data, P = 640 * 640;
       for (let i = 0; i < P; i++) { input[i] = px[i * 4 + 2]; input[P + i] = px[i * 4 + 1]; input[2 * P + i] = px[i * 4]; }
-      const out = await sess.run({ input: new ort.Tensor('float32', input, [1, 3, 640, 640]) });
+      const out = await sess.run({ input: new ort.Tensor('float32', input.slice(), [1, 3, 640, 640]) });   // a copy: the model runs in a worker, which takes the buffer
       const dets = [];
       for (const st of [8, 16, 32]) {
         const g = 640 / st, cls = out['cls_' + st].data, obj = out['obj_' + st].data, bb = out['bbox_' + st].data;
@@ -1808,7 +1808,13 @@ async function findReels(prep, opts = {}, onStage, signal) {
   try { onStage && onStage('score', 0.3, 'Following the topic'); vecs = await embed(sents.map(z => z.text)); } catch (e) { if (e instanceof Cancelled) throw e; }
   check(signal);
   const cands = [];
+  // running sums of the line vectors: a stretch's topic centre is then one subtraction. The vectors are unit length, so the
+  // average closeness of each line to the centre is |centre| / lines (same score as comparing each line, far faster)
+  let pre = null;
+  if (vecs && vecs.length) { const dim = vecs[0].length; pre = [new Float64Array(dim)]; vecs.forEach((v, k) => { const p = new Float64Array(pre[k]); for (let q = 0; q < dim; q++) p[q] += v[q]; pre.push(p); }); }
+  let lastYield = performance.now();
   for (let i = 0; i < sents.length; i++) {
+    if (performance.now() - lastYield > 30) { await tick(); check(signal); lastYield = performance.now(); onStage && onStage('score', 0.4 + 0.55 * i / sents.length, 'Scoring every stretch'); }
     for (let j = i; j < sents.length; j++) {
       const d = sents[j].e - sents[i].s; if (d > maxLen) break; if (d < minLen) continue;
       const span = sents.slice(i, j + 1), first = sents[i], last = sents[j];
@@ -1822,7 +1828,7 @@ async function findReels(prep, opts = {}, onStage, signal) {
       const gaps = span.slice(1).reduce((a, z, k) => a + Math.max(0, z.s - span[k].e - 0.4), 0);
       const pace = clamp(0.55 + (wps - mwps) / (2 * mwps) - 4 * fill / Math.max(1, nW) - gaps / d, 0, 1);
       let flow = 0.6;
-      if (vecs && span.length > 1) { const dim = vecs[0].length, c = new Float32Array(dim); span.forEach((_, k) => { const v = vecs[i + k]; for (let q = 0; q < dim; q++) c[q] += v[q]; }); flow = clamp((span.reduce((a, _, k) => a + cosv(vecs[i + k], c), 0) / span.length - 0.38) / 0.32, 0, 1); }
+      if (pre && span.length > 1) { const A = pre[i], B = pre[j + 1]; let n2 = 0; for (let q = 0; q < A.length; q++) { const x = B[q] - A[q]; n2 += x * x; } flow = clamp((Math.sqrt(n2) / span.length - 0.38) / 0.32, 0, 1); }
       const fit = clamp(1 - Math.abs(d - target) / Math.max(10, maxLen - minLen), 0, 1);
       const crosses = span.slice(1).some(z => TRANSITION.test(z.text));                 // runs into the next topic
       const score = 0.42 * hk + 0.18 * standalone + 0.14 * flow + 0.12 * payoff + 0.08 * pace + 0.06 * fit - (crosses ? 0.22 : 0) - (TRANSITION.test(last.text) ? 0.15 : 0);
@@ -2104,6 +2110,17 @@ async function verifyAudio(blob) {
     return { ok: db > -55 && b.duration > 0.5, db: +db.toFixed(1), duration: +b.duration.toFixed(2) };
   } catch (e) { return { ok: false, error: e.message || String(e) }; }
 }
+// Safari's encoder can hand chunks over with no duration and without a decoder config (or one with no colour space),
+// which the muxer rejects. This fills those in, so encoding works the same in every browser.
+function videoSink(mux, fps) {
+  let cfg = null;
+  return (c, m) => {
+    if (m && m.decoderConfig) cfg = { ...m.decoderConfig, colorSpace: m.decoderConfig.colorSpace || { primaries: 'bt709', transfer: 'bt709', matrix: 'bt709', fullRange: false } };
+    const data = new Uint8Array(c.byteLength); c.copyTo(data);
+    const dur = Number.isFinite(c.duration) && c.duration > 0 ? c.duration : Math.round(1e6 / fps);
+    mux.addVideoChunkRaw(data, c.type, c.timestamp, dur, cfg ? { ...(m || {}), decoderConfig: cfg } : (m || undefined));
+  };
+}
 async function ensureMuxer() { if (!_muxLoaded) { await loadScript(LIBS.muxer); _muxLoaded = true; } }
 function toWav(chs) {
   const n = chs[0].length, nc = chs.length, buf = new ArrayBuffer(44 + n * nc * 2), v = new DataView(buf);
@@ -2158,7 +2175,7 @@ async function renderOnce(P, onProgress, signal, soft) {
   const mux = new Mx.Muxer({ target, video: { codec: 'avc', width: OUT_W, height: OUT_H, frameRate: FPS },
     audio: { codec: acodec, numberOfChannels: 2, sampleRate: SR }, fastStart: 'in-memory', firstTimestampBehavior: 'offset' });
   let encErr = null;
-  const venc = new VideoEncoder({ output: (c, m) => mux.addVideoChunk(c, m), error: e => { encErr = e; } });
+  const venc = new VideoEncoder({ output: videoSink(mux, FPS), error: e => { encErr = e; } });
   venc.configure(vcfg);
   DIAG.render = { acodec, acfg: { ...acfg }, mixRmsDb: rmsDb(P.mix[0]), mixLen: P.mix[0].length, voiceRmsDb: rmsDb(P.voice) }; DIAG.aacChunks = 0; DIAG.aacBytes = 0; DIAG.aacFirst = null;
   const aenc = new AudioEncoder({ output: acodec === 'aac' ? aacOutput(mux) : (c, m) => mux.addAudioChunk(c, m), error: e => { encErr = e; } });
@@ -2252,7 +2269,7 @@ function editLog(P) {
   return L.join('\n');
 }
 
-root.ReelEngine = { GENRES, VIBES, prepareTake, buildReel, findReels, hookScore, sentencesOf, HOOK_LABEL, DEFAULT_CORRECTIONS, retime, rebuildCaptions, setZooms, transcribe, MODELS, popAlpha, snapEnd, stem, isStop: w => STOP.has(norm(w)), norm, phrases, catalogLine, decodeAudioTrack, sanitizeAsc, decodeTrack, DIAG, verifyAudio, ensureMuxer, toWav, audioToM4a, drawRotated, defaults, analyze, buildCaptions, buildAudio, render, editLog, toSrt, composeMusic, openMovie, VideoSource,
+root.ReelEngine = { GENRES, VIBES, prepareTake, buildReel, findReels, hookScore, sentencesOf, HOOK_LABEL, DEFAULT_CORRECTIONS, retime, rebuildCaptions, setZooms, transcribe, MODELS, popAlpha, snapEnd, stem, isStop: w => STOP.has(norm(w)), norm, phrases, catalogLine, decodeAudioTrack, sanitizeAsc, decodeTrack, DIAG, verifyAudio, ensureMuxer, videoSink, toWav, audioToM4a, drawRotated, defaults, analyze, buildCaptions, buildAudio, render, editLog, toSrt, composeMusic, openMovie, VideoSource, faceTrack,
   decodeTrack, loudness, drawCaption, capFont, fmt, pickHighlight, FPS, OUT_W, OUT_H, SR, MOODS, Cancelled,
   _t: { stockTerms, refineTiming, applyCorrections, parseCorrections, rhythmStart, planVisuals, deliveryRows, vibeContext, captionLift, detectClaps, vad, buildKeep, flubRegions, planZooms, chunkWords, parseNotes, findPhrase, mapWords, TimeMap, denoise, compress, limit, resample, highpass4, filt, biquad, addEmphasis, fitTrack, mixMusic, ratio } };
 })(typeof window !== 'undefined' ? window : globalThis);
