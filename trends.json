@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-29",
+  "updated": "2026-11-30",
   "about": "Hook formats and their weights for picking reel openers. Topics refresh daily from Google's US trending searches.",
   "hooks": {
     "question": 0.55,
@@ -13,15 +13,15 @@
     "you": 0.35
   },
   "topics": [
-    "ameer abdullah",
-    "travis etienne",
-    "jam miller",
-    "cam skattebo",
-    "malik nabers",
-    "sauce gardner",
-    "cam ward",
-    "spacex rocket launch today",
-    "drake london",
-    "chimere dike"
+    "marcel reed",
+    "princess kate documentary",
+    "kevin costner",
+    "blue jackets vs penguins",
+    "riley thompson",
+    "rider vs uconn",
+    "burger king snoopy meal",
+    "prison",
+    "airline",
+    "wizards vs hornets"
   ]
 }
