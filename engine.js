@@ -1142,7 +1142,7 @@ class VideoSource {
     if (!('VideoDecoder' in root)) throw new Error('This browser cannot decode video frames (WebCodecs missing).');
     let sup = await VideoDecoder.isConfigSupported(this.config);
     if (!sup.supported) { sup = await VideoDecoder.isConfigSupported({ ...this.config, hardwareAcceleration: 'prefer-software' }); if (sup.supported) this.software = true; }
-    if (!sup.supported) throw new Error(`This device can't decode ${this.config.codec} video.`);
+    if (!sup.supported || root.__forcePlayer) { await this._useElement(); return; }
     this._make(); this.i = 0;
   }
   _make() {
@@ -1157,12 +1157,54 @@ class VideoSource {
   }
   _keyAfter(i) { for (let j = i + 1; j < this.samples.length; j++) if (this.samples[j].is_sync) return j; return this.samples.length; }
   _drop() { try { this.out.forEach(f => f.close()); if (this.cur) this.cur.close(); } catch (e) { /* already closed */ } this.out = []; this.cur = null; try { if (this.dec && this.dec.state !== 'closed') this.dec.close(); } catch (e) { /* closed */ } }
-  seek(t) { this._drop(); this._make(); this.i = this._keyBefore(t); }
+  seek(t) { if (this.el) return; this._drop(); this._make(); this.i = this._keyBefore(t); }
+  /** Fallback for files this browser's frame decoder can't read (some iPhone/iPad camera files in Safari):
+   *  read pictures through the browser's own video player, which always plays its own camera's files.
+   *  The player shows them upright, so each picture is turned back to the file's stored orientation,
+   *  which is what drawRotated expects. Slower, but it works. */
+  async _useElement() {
+    this._drop();
+    const D = DIAG.videoRecover = DIAG.videoRecover || { count: 0, software: false, skipped: 0, last: '' }; D.element = true;
+    const el = document.createElement('video');
+    el.muted = true; el.playsInline = true; el.preload = 'auto'; el.setAttribute('playsinline', '');
+    // Safari only loads a player that is on the page: keep it there, tiny and invisible
+    el.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none;z-index:-1';
+    document.body.appendChild(el);
+    this.url = URL.createObjectURL(this.mv.file); el.src = this.url;
+    await new Promise((res, rej) => { const to = setTimeout(() => rej(new Error("This video couldn't be opened on this device.")), 20000);
+      el.onloadeddata = () => { clearTimeout(to); res(); }; el.onerror = () => { clearTimeout(to); rej(new Error("This video couldn't be opened on this device.")); }; });
+    this.el = el; this.cv = new OffscreenCanvas(this.mv.codedW, this.mv.codedH); this.cx = this.cv.getContext('2d');
+  }
+  async _elementFrame(t) {
+    const el = this.el, end = (el.duration || t + 1) - 0.001, want = Math.max(0, Math.min(t, end));
+    const seekTo = async x => { await new Promise(res => { const to = setTimeout(res, 4000); el.onseeked = () => { clearTimeout(to); res(); }; el.currentTime = x; }); this.shown = el.currentTime; };
+    if (this.shown == null || want < this.shown - 0.6 / FPS || want > this.shown + 2 || !el.requestVideoFrameCallback) await seekTo(want);
+    else if (want > this.shown + 0.5 / FPS) {
+      // play forward to it, stopping on the first picture at or past it (seeking every frame is far too slow)
+      await new Promise(res => {
+        const to = setTimeout(() => { el.pause(); res(); }, 3000);
+        const step = (now, md) => { this.shown = md.mediaTime; if (md.mediaTime >= want - 0.5 / FPS || el.ended) { el.pause(); clearTimeout(to); res(); } else el.requestVideoFrameCallback(step); };
+        el.requestVideoFrameCallback(step); el.play().catch(() => { clearTimeout(to); res(); });
+      });
+      if (this.shown < want - 1 / FPS) await seekTo(want);   // playback stalled: fall back to seeking
+    }
+    const w0 = this.mv.codedW, h0 = this.mv.codedH, c = this.cx, r = this.mv.rot;
+    c.save();
+    if (r === 90) { c.translate(0, h0); c.rotate(-Math.PI / 2); c.drawImage(el, 0, 0, h0, w0); }
+    else if (r === 270) { c.translate(w0, 0); c.rotate(Math.PI / 2); c.drawImage(el, 0, 0, h0, w0); }
+    else if (r === 180) { c.translate(w0, h0); c.rotate(Math.PI); c.drawImage(el, 0, 0, w0, h0); }
+    else c.drawImage(el, 0, 0, w0, h0);
+    c.restore();
+    if (this.cur) { try { this.cur.close(); } catch (e) { /* closed */ } }
+    this.cur = new VideoFrame(this.cv, { timestamp: Math.round(t * 1e6) });
+    return this.cur;
+  }
   /** The decoder failed while working toward time t: rebuild it and carry on. */
   async _recover(t) {
     this.fails++;
     const D = DIAG.videoRecover = DIAG.videoRecover || { count: 0, software: false, skipped: 0, last: '' };
     D.count++; D.last = String(this.err && (this.err.name + ': ' + this.err.message) || 'stalled').slice(0, 120);
+    if (this.fails >= 6 && !this.el && typeof document !== 'undefined') { await this._useElement(); return; }   // this decoder can't cope with the file: use the video player
     if (this.fails > 60) throw new Error("This video has too many damaged frames to read. Try exporting it again from your camera app.");
     if (!this.software && this.fails >= 2 && this.swOk !== false) {   // the hardware decoder keeps failing: use the software one, if this browser has it
       try { this.swOk = (await VideoDecoder.isConfigSupported({ ...this.config, hardwareAcceleration: 'prefer-software' })).supported; } catch (e) { this.swOk = false; }
@@ -1182,12 +1224,13 @@ class VideoSource {
     }
   }
   async frameAt(t) {
+    if (this.el) { this.lastT = t; return this._elementFrame(t); }
     const last = this.lastT == null ? 0 : this.lastT;
     if (t < last - 0.5 / FPS || t > last + 3) this.seek(t);
     this.lastT = t;
     const lim = (t + 0.25 / FPS) * 1e6;
     for (let guard = 0; guard < 100000; guard++) {
-      if (this.err || (this.dec && this.dec.state === 'closed')) { this.err = this.err || new Error('decoder closed'); await this._recover(t); continue; }
+      if (this.err || (this.dec && this.dec.state === 'closed')) { this.err = this.err || new Error('decoder closed'); await this._recover(t); if (this.el) return this._elementFrame(t); continue; }
       this.out.sort((a, b) => a.timestamp - b.timestamp);
       while (this.out.length && this.out[0].timestamp <= lim) { if (this.cur) this.cur.close(); this.cur = this.out.shift(); }
       if (this.out.length) break;
@@ -1195,7 +1238,9 @@ class VideoSource {
         if (!this.flushed) { this.flushed = true; try { await this.dec.flush(); } catch (e) { if (!this.err) this.err = e; } continue; }
         break;
       }
-      if (this.dec.decodeQueueSize < 8) await this._feed(4);
+      // some decoders (Safari's hardware one) hold pictures back until they have more input: if nothing has come out for a moment, keep feeding
+      const quiet = performance.now() - this.lastOut;
+      if (this.dec.decodeQueueSize < (quiet > 250 ? 64 : 8)) await this._feed(4);
       else if (performance.now() - this.lastOut > 8000) { this.err = new Error('decoder stalled'); continue; }   // fed but silent for 8 s
       else await sleep(1);
       if (!this.out.length) await sleep(0);
@@ -1204,7 +1249,8 @@ class VideoSource {
     if (f) { this.fails = Math.max(0, this.fails - 0.02); if (this.hold) this.hold.close(); try { this.hold = f.clone(); } catch (e) { this.hold = null; } return f; }
     return this.hold;   // a skipped stretch shows the last good picture instead of a black flash
   }
-  close() { this._drop(); if (this.hold) { try { this.hold.close(); } catch (e) { /* closed */ } this.hold = null; } }
+  close() { if (this.el) { try { this.el.pause(); this.el.removeAttribute('src'); this.el.load(); this.el.remove(); } catch (e) { /* gone */ } URL.revokeObjectURL(this.url); this.el = null; }
+    this._drop(); if (this.hold) { try { this.hold.close(); } catch (e) { /* closed */ } this.hold = null; } }
 }
 
 const AAC_RATES = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
