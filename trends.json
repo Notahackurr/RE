@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-12",
+  "updated": "2026-12-13",
   "about": "Hook formats and their weights for picking reel openers. Topics refresh daily from Google's US trending searches.",
   "hooks": {
     "question": 0.55,
@@ -13,15 +13,15 @@
     "you": 0.35
   },
   "topics": [
-    "montana state vs san diego st",
-    "trooper",
-    "tyler toffoli",
-    "riverboat",
-    "kate hudson",
-    "jasmine crockett",
-    "prahaar",
-    "clavicular",
-    "oregon state basketball",
-    "paul mccartney"
+    "karl anthony towns",
+    "mls schedule",
+    "ufc 337",
+    "paddy pimblett",
+    "hawks vs trail blazers",
+    "unearthed arcana underdark",
+    "dan hurley",
+    "trey kaufman-renn",
+    "weddington high school football",
+    "st. louis vs vancouver"
   ]
 }
