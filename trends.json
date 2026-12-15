@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-14",
+  "updated": "2026-12-15",
   "about": "Hook formats and their weights for picking reel openers. Topics refresh daily from Google's US trending searches.",
   "hooks": {
     "question": 0.55,
@@ -13,14 +13,15 @@
     "you": 0.35
   },
   "topics": [
-    "martha stewart",
-    "telemundo",
-    "waymo",
-    "kevin zeitler",
-    "greg rousseau",
-    "terrel bernard",
-    "hailee steinfeld",
-    "playstation plus",
-    "principal outage"
+    "what is the mystery virus going around",
+    "xqc",
+    "fitness",
+    "restaurant",
+    "james harden",
+    "jfk airport",
+    "gta 6 march 2027",
+    "snow weather forecast",
+    "zendaya tom holland costume battle",
+    "rotten tomatoes"
   ]
 }
