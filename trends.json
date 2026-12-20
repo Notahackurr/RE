@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-19",
+  "updated": "2026-12-20",
   "about": "Hook formats and their weights for picking reel openers. Topics refresh daily from Google's US trending searches.",
   "hooks": {
     "question": 0.55,
@@ -13,15 +13,15 @@
     "you": 0.35
   },
   "topics": [
-    "kirk ferentz",
-    "ron howard",
-    "middlesbrough vs portsmouth",
-    "us population",
-    "robert pattinson",
-    "galatasaray vs alanyaspor",
-    "southampton vs blackburn rovers",
-    "steiner comments vasseur hamilton deal",
-    "elon musk spacex broadband offer",
-    "josh heupel"
+    "beşiktaş vs rizespor",
+    "senator john kennedy",
+    "paris fc",
+    "al-nassr vs al kholood",
+    "denzel ward",
+    "adam hamilton",
+    "henry winkler on dolly parton",
+    "go ahead eagles vs ajax",
+    "diego gómez",
+    "olympiacos fc"
   ]
 }
