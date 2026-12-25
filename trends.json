@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-24",
+  "updated": "2026-12-25",
   "about": "Hook formats and their weights for picking reel openers. Topics refresh daily from Google's US trending searches.",
   "hooks": {
     "question": 0.55,
@@ -13,15 +13,15 @@
     "you": 0.35
   },
   "topics": [
-    "lindsay arnold",
-    "john wick star netflix thriller",
-    "vijayakanth viyaskanth",
-    "the view",
-    "market close today",
-    "kamindu mendis",
-    "chris jericho",
-    "jerome barkum",
-    "metro",
-    "trabzonspor vs sebat gençlikspor"
+    "nfl",
+    "wemby",
+    "abc",
+    "seth rollins",
+    "quinta brunson",
+    "benihana",
+    "vbl codes",
+    "knicks game today",
+    "rhode",
+    "who plays voldemort in new harry potter"
   ]
 }
