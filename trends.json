@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-26",
+  "updated": "2026-12-27",
   "about": "Hook formats and their weights for picking reel openers. Topics refresh daily from Google's US trending searches.",
   "hooks": {
     "question": 0.55,
@@ -13,14 +13,15 @@
     "you": 0.35
   },
   "topics": [
-    "jon gruden",
-    "kaley cuoco",
-    "virginia vs northwestern",
-    "shooting",
-    "xrp ledger",
-    "sa-w vs indw",
-    "sports today",
-    "james maddison",
-    "indonesia"
+    "bruno fernandes",
+    "titans vs raiders",
+    "chicago bears football",
+    "palantir ceo alex karp",
+    "vbl codes",
+    "cardinals vs saints",
+    "is tommy devito playing",
+    "chambersburg",
+    "mark ingram",
+    "princess"
   ]
 }
