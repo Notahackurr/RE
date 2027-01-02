@@ -1,5 +1,5 @@
 {
-  "updated": "2027-01-01",
+  "updated": "2027-01-02",
   "about": "Hook formats and their weights for picking reel openers. Topics refresh daily from Google's US trending searches.",
   "hooks": {
     "question": 0.55,
@@ -13,15 +13,14 @@
     "you": 0.35
   },
   "topics": [
-    "panthers vs predators",
-    "cam buffington",
-    "nfl mock draft",
-    "the take netflix",
-    "the take movie",
-    "hank brown",
-    "michael reinstein",
-    "iowa head coach",
-    "bowling",
-    "lj phillips jr"
+    "texas tech basketball",
+    "mardi gras 2027",
+    "real sociedad - osasuna",
+    "nfl today games",
+    "alexis mac allister",
+    "iowa men&apos;s basketball",
+    "bournemouth vs aston villa",
+    "bo bassett",
+    "warren buffett index fund advice"
   ]
 }
